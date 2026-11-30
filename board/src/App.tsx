@@ -113,7 +113,7 @@ function Login() {
 
 // ================================================================= board
 const PANELS: Record<string, { title: string; zh: string }> = {
-  serenehost: { title: 'SereneHost', zh: '悠居' },
+  serenehost: { title: 'SereneHost', zh: '思衡短租託管' },
   whatsapp: { title: 'WhatsApp', zh: '重要訊息' },
   inbox: { title: 'Important inbox', zh: '重要郵件' },
   calendar: { title: 'Today and tomorrow', zh: '今日 / 明日' },
