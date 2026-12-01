@@ -105,7 +105,7 @@ function CalendarCard({ when, day, habits, focusKey, experiments, ledger }: { wh
 }
 
 // ================================================================= morning
-function Morning({ day, c, prev, habits, focusKey, busy, experiments, ledger, onSaved }: { day: string; c: Checkin; prev: Checkin | undefined; habits: Habit[]; focusKey: string | null; busy: { busy: boolean; why: string }; experiments: Experiment[]; ledger: Ledger; onSaved: () => void }) {
+function Morning({ day, c, prev, habits, focusKey, busy, experiments, ledger, onSaved, now }: { day: string; c: Checkin; prev: Checkin | undefined; habits: Habit[]; focusKey: string | null; busy: { busy: boolean; why: string }; experiments: Experiment[]; ledger: Ledger; onSaved: () => void; now: boolean }) {
   const [f, setF] = useState(c)
   const [msg, setMsg] = useState<string | null>(null)
   const pr = [...f.priorities, '', '', ''].slice(0, 3)
@@ -123,8 +123,8 @@ function Morning({ day, c, prev, habits, focusKey, busy, experiments, ledger, on
     } catch (err) { setMsg(`Could not save: ${(err as Error).message}`) }
   }
   return (
-    <form className="ci-card" onSubmit={submit}>
-      <h3>Morning check-in <span className="tc">早上記錄</span>{c.morning_at && <span className="done-chip">Done ✓</span>}</h3>
+    <form className={`ci-card ${now ? 'ci-now' : ''}`} onSubmit={submit}>
+      <h3>☀ Morning check-in <span className="tc">早上記錄</span><span className="sub inline">{dayLabel(day)}</span>{now && !c.morning_at && <span className="now-chip">Now 現在</span>}{c.morning_at && <span className="done-chip">Done ✓</span>}</h3>
       <BusyNote busy={busy} />
       <CalendarCard when="am" day={day} habits={habits} focusKey={focusKey} experiments={experiments} ledger={ledger} />
       {prev?.better_tomorrow && <p className="carry"><span className="lbl">Yesterday you said 昨日的 0.1%</span>{prev.better_tomorrow}</p>}
@@ -158,8 +158,8 @@ function Morning({ day, c, prev, habits, focusKey, busy, experiments, ledger, on
 }
 
 // ================================================================= evening
-function Evening({ day, c, habits, focusKey, busy, experiments, onSaved, ledger }: {
-  day: string; c: Checkin; habits: Habit[]; focusKey: string | null; busy: { busy: boolean; why: string }; experiments: Experiment[]; onSaved: () => void; ledger: Ledger
+function Evening({ day, c, habits, focusKey, busy, experiments, onSaved, ledger, now }: {
+  day: string; c: Checkin; habits: Habit[]; focusKey: string | null; busy: { busy: boolean; why: string }; experiments: Experiment[]; onSaved: () => void; ledger: Ledger; now: boolean
 }) {
   const [f, setF] = useState(c)
   const [msg, setMsg] = useState<string | null>(null)
@@ -177,8 +177,8 @@ function Evening({ day, c, habits, focusKey, busy, experiments, onSaved, ledger 
     } catch (err) { setMsg(`Could not save: ${(err as Error).message}`) }
   }
   return (
-    <form className="ci-card" onSubmit={submit}>
-      <h3>Evening check-in <span className="tc">晚上記錄</span>{c.evening_at && <span className="done-chip">Done ✓</span>}</h3>
+    <form className={`ci-card ${now ? 'ci-now' : ''}`} onSubmit={submit}>
+      <h3>☾ Evening check-in <span className="tc">晚上記錄</span><span className="sub inline">{dayLabel(day)}</span>{now && !c.evening_at && <span className="now-chip">Now 現在</span>}{c.evening_at && <span className="done-chip">Done ✓</span>}</h3>
       <BusyNote busy={busy} />
       {pri.length > 0 && (
         <fieldset className="field">
@@ -636,6 +636,7 @@ function EditList<T extends { key: string; label: string; label_zh: string }>({ 
 }
 
 // ================================================================= page
+const dayLabel = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' })
 const hm = (t: string) => { const [h, m] = t.split(':').map(Number); return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}` }
 const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' })
 
@@ -663,7 +664,8 @@ export function MePage({ settings, checkins, calendar, onReload, onSaveSettings,
   const dt = new Date(`${day}T12:00:00`)
   const dateEn = dt.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' })
   const dateZh = dt.toLocaleDateString('zh-Hant', { month: 'long', day: 'numeric', weekday: 'long' })
-  const eveningFirst = which === 'yesterday' || vanHour() >= 15
+  // Morning is always first and evening second; the one due now is marked (evening from 3 pm, or for yesterday).
+  const eveningNow = which === 'yesterday' || vanHour() >= 15
   const habits = settings.habits ?? []
   const areas = settings.areas ?? []
   const experiments = settings.experiments ?? []
@@ -671,8 +673,8 @@ export function MePage({ settings, checkins, calendar, onReload, onSaveSettings,
   const focusKey = focus && habits.some((h) => h.key === focus.key) ? focus.key : null
   const busy = which === 'today' ? busyDay(calendar) : { busy: false, why: '' }
 
-  const morning = <Morning key={`m-${day}`} day={day} c={c} prev={prev} habits={habits} focusKey={focusKey} busy={busy} experiments={experiments} ledger={ledger} onSaved={onReload} />
-  const evening = <Evening key={`e-${day}`} day={day} c={c} habits={habits} focusKey={focusKey} busy={busy} experiments={experiments} onSaved={onReload} ledger={ledger} />
+  const morning = <Morning key={`m-${day}`} day={day} c={c} prev={prev} habits={habits} focusKey={focusKey} busy={busy} experiments={experiments} ledger={ledger} onSaved={onReload} now={!eveningNow} />
+  const evening = <Evening key={`e-${day}`} day={day} c={c} habits={habits} focusKey={focusKey} busy={busy} experiments={experiments} onSaved={onReload} ledger={ledger} now={eveningNow} />
 
   return (
     <main className="detail me">
@@ -687,7 +689,7 @@ export function MePage({ settings, checkins, calendar, onReload, onSaveSettings,
         </div>
       </div>
       <div className="detail-grid">
-        {eveningFirst ? <>{evening}{morning}</> : <>{morning}{evening}</>}
+        {morning}{evening}
         <Habits habits={habits} byDay={byDay} today={today} lang={lang} focus={focusKey ? focus : null} onFocus={(key) => onSaveSettings({ focus: { key, since: today } })} ledger={ledger} />
         <SleepRecord habits={habits} byDay={byDay} today={today} onSaveHabits={(rows) => onSaveSettings({ habits: rows })} />
         <Evidence habits={habits} checkins={checkins} today={today} lang={lang} ledger={ledger} />

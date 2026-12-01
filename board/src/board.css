@@ -613,3 +613,5 @@ ul.plain { margin: 0; padding-left: 18px; } ul.plain li { margin: 4px 0; }
 .lotto-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.8rem; }
 .lotto-edit input { font: inherit; width: 120px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
 .stat.dn b { color: var(--crit); } .stat.up b { color: var(--good); }
+.ci-card.ci-now { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.now-chip { margin-left: auto; font-size: 0.72rem; font-weight: 700; color: var(--bg); background: var(--accent); border-radius: 3px; padding: 0 6px; }
