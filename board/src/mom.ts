@@ -32,12 +32,15 @@ export interface MomPlan {
   estate_arrives?: string     // YYYY-MM when her estate cash is expected
   same_children?: boolean     // all the children are hers too (BC preferential share $300,000, otherwise $150,000)
   horizon?: number            // plan to this age
+  leave?: number              // cash left at the horizon, today's dollars (0: spend it all; property goes to the children)
+  split?: { need: number; fun: number; goal: number }   // how the free budget is shared, percent
 }
 
 export const EMPTY_PLAN: MomPlan = {
   name: '媽媽', helper: '', income: [], needs: [], yearly: [], fun: 0, savings: [],
   safety_months: 12, goals: [], estate: [], ret: 4, infl: 2.5,
-  estate_arrives: '2027-12', same_children: true, horizon: 120,
+  estate_arrives: '2027-12', same_children: true, horizon: 120, leave: 0,
+  split: { need: 55, fun: 30, goal: 15 },
 }
 
 export async function loadMomPlan(): Promise<MomPlan> {
@@ -68,50 +71,45 @@ export function ageOn(born: string | undefined, today: Date = new Date()): numbe
   return today.getFullYear() - by - (m < bm || (m === bm && d < bd) ? 1 : 0)
 }
 
+
+export interface YearPoint { age: number; year: number; cash: number; property: number; total: number }
+
+export interface Flow {
+  monthIn: number            // rent and other income each month
+  fixed: number              // property costs each month (strata, plus tax and insurance spread by month)
+  budget: number             // the most she can spend each month, today's dollars, so cash ends at `leave`
+  draw: number               // budget minus income: what comes out of savings each month
+  free: number               // budget minus fixed costs: hers to use
+  need: number; fun: number; goal: number   // the free budget, split
+  cautious: number           // the budget if returns are 1% a year lower
+  savings: number
+  estateTotal: number        // what goes through the estate
+  estateToHer: number        // her share of it, by BC law
+  estateCash: number         // cash she receives from the estate
+  propertyToHer: number      // property she owns, kept for the children
+  bridge: number             // most cash short before the estate arrives (family covers it), 0 if none
+  horizon: number
+  age: number | null
+  series: YearPoint[]
+  filled: boolean
+}
+
+// Real return: what savings grow by after rising prices, so every figure stays in today's dollars.
+export const realRate = (p: MomPlan) => (1 + p.ret / 100) / (1 + p.infl / 100) - 1
+
 /** BC intestacy, spouse and children: household furnishings, the preferential share, then half the rest. */
 export function spouseShare(estate: number, sameChildren = true): number {
   const pref = sameChildren ? 300000 : 150000
   return estate <= pref ? estate : pref + (estate - pref) / 2
 }
 
-export interface YearPoint { age: number; year: number; cash: number; property: number; total: number }
-
-export interface Flow {
-  monthIn: number
-  needs: number              // monthly living costs plus yearly costs spread by month
-  fun: number
-  goals: number              // set aside each month for goals
-  safe: number               // what is left for the safety jar (negative: taken from savings)
-  savings: number
-  cash: number               // cash and GIC, quick to reach
-  safetyTarget: number
-  safetyMonths: number       // months of living costs the cash covers
-  estateTotal: number        // what goes through the estate
-  estateToHer: number        // her share of it, by BC law
-  estateCash: number         // cash she receives from the estate (her share of estate cash)
-  propertyToHer: number      // property she owns now or will own
-  lastsTo: number | null     // age the cash runs out for good; null means it lasts past the horizon
-  bridge: number             // cash short before the estate arrives (family covers it for a while), 0 if none
-  horizon: number
-  age: number | null
-  series: YearPoint[]
-  filled: boolean
-  costsFilled: boolean
-}
-
-// Real return: what savings grow by after rising prices, so every figure stays in today's dollars.
-export const realRate = (p: MomPlan) => (1 + p.ret / 100) / (1 + p.infl / 100) - 1
-
 export function flow(p: MomPlan, born?: string, today: Date = new Date()): Flow {
   const monthIn = sum(p.income)
-  const needs = sum(p.needs) + sum(p.yearly) / 12
-  const goals = p.goals.reduce((s, g) => s + Math.max(0, (g.cost || 0) - (g.saved || 0)) / monthsUntil(g.by, today), 0)
-  const fun = Number(p.fun) || 0
-  const safe = monthIn - needs - fun - goals
+  const fixed = sum(p.needs) + sum(p.yearly) / 12
   const savings = sum(p.savings)
-  const cash = sum(p.savings.filter((s) => s.kind !== 'invest'))
   const age = ageOn(born, today)
   const horizon = p.horizon || 120
+  const leave = p.leave ?? 0
 
   // Estate: joint items are hers in full; estate items are pooled and split by BC law.
   const val = (e: EstateItem) => e.value ?? 0
@@ -122,36 +120,43 @@ export function flow(p: MomPlan, born?: string, today: Date = new Date()): Flow 
   const share = (e: EstateItem) => ((e.route ?? 'estate') === 'joint' ? val(e) : val(e) * ratio)
   const estateCash = p.estate.filter((e) => e.kind === 'cash').reduce((s, e) => s + share(e), 0)
   const propertyToHer = p.estate.filter((e) => e.kind !== 'cash').reduce((s, e) => s + share(e), 0)
+  const arrives = Number((p.estate_arrives || '').slice(0, 4)) || today.getFullYear() + 1
 
-  // Year by year in today's dollars: savings grow at the real return, the yearly gap comes out,
-  // estate cash arrives in its year. Goals are one-off, so their remaining cost is taken at the start.
-  // Property is held at today's value (no real growth assumed).
-  const series: YearPoint[] = []
-  let lastsTo: number | null = null
-  let bridge = 0
-  if (age !== null) {
-    const r = realRate(p)
-    const yearlyGap = (needs + fun - monthIn) * 12
-    const arrives = Number((p.estate_arrives || '').slice(0, 4)) || today.getFullYear() + 1
-    let b = savings - p.goals.reduce((s, g) => s + Math.max(0, (g.cost || 0) - (g.saved || 0)), 0)
+  // Year by year in today's dollars: cash grows at the real return, the year's spending beyond income
+  // comes out, and estate cash arrives in its year. The cash left after the last year is linear in the
+  // monthly spending, so the spending that leaves exactly `leave` is found directly.
+  const run = (spend: number, r: number) => {
+    const pts: YearPoint[] = []
+    let b = savings, short = 0
+    if (age === null) return { pts, end: b, short }
     for (let a = age, y = today.getFullYear(); a <= horizon; a++, y++) {
+      if (y <= arrives) short = Math.max(short, -b)   // cash short while waiting for the estate
       if (y === arrives) b += estateCash
-      // Short before the estate arrives is a gap to bridge, not running out.
-      if (b < 0 && y < arrives) bridge = Math.max(bridge, -b)
-      else if (b < 0 && lastsTo === null) lastsTo = a
-      else if (b >= 0) lastsTo = null
-      series.push({ age: a, year: y, cash: Math.max(0, b), property: propertyToHer, total: Math.max(0, b) + propertyToHer })
-      b = b * (1 + r) - yearlyGap
+      pts.push({ age: a, year: y, cash: b, property: propertyToHer, total: b + propertyToHer })
+      b = b * (1 + r) + (monthIn - spend) * 12
     }
+    return { pts, end: b, short }
   }
+  const solve = (r: number) => {
+    const at0 = run(0, r).end, at1 = run(1, r).end
+    const perDollar = at0 - at1
+    return perDollar > 0 ? Math.max(0, (at0 - leave) / perDollar) : monthIn
+  }
+  const r = realRate(p)
+  const budget = age === null ? monthIn : solve(r)
+  const cautious = age === null ? monthIn : solve((1 + (p.ret - 1) / 100) / (1 + p.infl / 100) - 1)
+  const { pts, short: bridge } = run(budget, r)
+  const series = pts.map((d) => ({ ...d, cash: Math.max(0, d.cash), total: Math.max(0, d.cash) + d.property }))
+
+  const free = Math.max(0, budget - fixed)
+  const sp = p.split ?? { need: 55, fun: 30, goal: 15 }
+  const tot = sp.need + sp.fun + sp.goal || 1
   return {
-    monthIn, needs, fun, goals, safe, savings, cash,
-    safetyTarget: needs * p.safety_months,
-    safetyMonths: needs > 0 ? cash / needs : 0,
-    estateTotal, estateToHer, estateCash, propertyToHer,
-    lastsTo, bridge, horizon, age, series,
+    monthIn, fixed, budget, draw: budget - monthIn, free,
+    need: (free * sp.need) / tot, fun: (free * sp.fun) / tot, goal: (free * sp.goal) / tot,
+    cautious, savings, estateTotal, estateToHer, estateCash, propertyToHer, bridge,
+    horizon, age, series,
     filled: monthIn > 0 || savings > 0 || estateCash > 0,
-    costsFilled: needs > 0,
   }
 }
 

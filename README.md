@@ -117,10 +117,12 @@ its next date. Tables: `household` (the family profile, kept only in the databas
 
 ### Mom page (`/board/#/mom`)
 
-A calm money plan for a parent, in Traditional Chinese with large type and a light theme
-(printable). Monthly income and costs split into three jars (living, fun, safety), a
-wish list with monthly set-asides, savings with an emergency-fund gauge, a year-by-year
-net worth chart to age 120 (property and cash stacked, in today's dollars, after
-inflation), estate items marked joint (straight to her) or through the estate (split by
-BC law: $300,000 plus half the rest), and ten short money lessons. Every figure lives in the `mom_plan` table
-(one JSON document, owner only); "修改數字" edits it on the page.
+A calm budget page for a parent, in Traditional Chinese with large type and a light theme
+(printable). It works backwards: the most she can spend each month, in today's dollars,
+so her cash runs down to a chosen amount (default zero) at a chosen age (default 120)
+while the property is kept for the children. The budget is rent plus a steady draw from
+savings and estate cash; property costs come off the top and the rest is split into
+living, fun and wish money (percentages editable). A year-by-year chart shows cash only or
+net worth with property. Estate items are marked joint (straight to her) or through the
+estate (split by BC law: $300,000 plus half the rest). Ten short money lessons. Every
+figure lives in the `mom_plan` table (one JSON document, owner only).

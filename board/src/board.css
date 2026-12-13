@@ -736,3 +736,12 @@ ul.plain { margin: 0; padding-left: 18px; } ul.plain li { margin: 4px 0; }
 .mom-split p { margin: 0 0 4px; }
 .mom-edit-grid .check { justify-content: flex-end; }
 .mom-edit-grid .check input { width: auto; margin-right: 6px; }
+.j-fixed { background: #9a8f80; }
+.mom-big { display: block; font-size: 2.4rem; font-family: var(--sans); font-variant-numeric: tabular-nums; margin: 4px 0; }
+.mom-verdict small { display: block; font-size: 1rem; font-weight: 500; color: var(--m-soft); }
+.mom-ideas { margin: 0 0 8px; padding-left: 1.2em; }
+.mom-chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 6px; }
+.mom-chart-head .mom-chart-legend { margin: 0; }
+.mom-switch { display: inline-flex; border: 1px solid var(--m-line); border-radius: 8px; overflow: hidden; }
+.mom-switch button { font: inherit; font-size: 0.88rem; padding: 4px 12px; background: #fff; color: var(--m-soft); border: 0; cursor: pointer; }
+.mom-switch button.on { background: var(--m-gold); color: #fff; }
