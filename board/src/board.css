@@ -707,3 +707,32 @@ ul.plain { margin: 0; padding-left: 18px; } ul.plain li { margin: 4px 0; }
   .mom-lessons details { break-inside: avoid; }
   .mom-card { break-inside: avoid; }
 }
+
+/* Mom page: net worth chart (property #2f74c0, cash #b8740a; both pass the colour-blind checks on white). */
+.mom-chart { --c-prop: #2f74c0; --c-cash: #b8740a; }
+.mom-chart-legend { list-style: none; margin: 0 0 6px; padding: 0; display: flex; gap: 18px; font-size: 0.95rem; }
+.mom-chart-legend li, .mom-tip span { display: flex; align-items: center; gap: 6px; }
+.mom-chart i { width: 12px; height: 12px; border-radius: 3px; flex: none; display: inline-block; }
+.mom-chart i.c-cash { background: var(--c-cash); } .mom-chart i.c-prop { background: var(--c-prop); }
+.mom-chart-box { position: relative; }
+.mom-chart svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.mom-chart .grid { stroke: #efe6d8; stroke-width: 1; }
+.mom-chart .ax { fill: var(--m-soft); font-size: 12px; font-family: var(--sans); }
+.mom-chart .lbl-end { fill: var(--m-ink); font-size: 13px; font-family: var(--tc); }
+.mom-chart .a-prop { fill: var(--c-prop); opacity: 0.85; }
+.mom-chart .a-cash { fill: var(--c-cash); opacity: 0.85; }
+.mom-chart .l-sep { fill: none; stroke: #fff; stroke-width: 2; }
+.mom-chart .l-top { fill: none; stroke: var(--c-cash); stroke-width: 2; }
+.mom-chart .mark { stroke: var(--m-soft); stroke-width: 1; stroke-dasharray: 4 4; }
+.mom-chart .mark.warn { stroke: #b4441f; }
+.mom-chart .cross { stroke: var(--m-ink); stroke-width: 1; }
+.mom-chart .dot-top { fill: var(--c-cash); stroke: #fff; stroke-width: 2; }
+.mom-tip { position: absolute; top: 8px; transform: translateX(-50%); background: #fff; border: 1px solid var(--m-line); border-radius: 8px; padding: 8px 12px; font-size: 0.85rem; box-shadow: 0 4px 16px rgba(60, 40, 20, 0.12); pointer-events: none; display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+.mom-table summary { cursor: pointer; color: var(--m-soft); font-size: 0.92rem; }
+.mom-table table { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.mom-table th, .mom-table td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--m-line); }
+.mom-table th:first-child, .mom-table td:first-child { text-align: left; }
+.mom-split { margin-top: 10px; background: #fbf6ee; border-radius: 8px; padding: 10px 14px; font-size: 0.95rem; }
+.mom-split p { margin: 0 0 4px; }
+.mom-edit-grid .check { justify-content: flex-end; }
+.mom-edit-grid .check input { width: auto; margin-right: 6px; }

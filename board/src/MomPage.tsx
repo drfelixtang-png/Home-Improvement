@@ -1,13 +1,17 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { EMPTY_PLAN, buyingPower, flow, money, monthsUntil, newKey, saveMomPlan } from './mom'
-import type { EstateItem, EstateStatus, Goal, Line, MomPlan, Pot, PotKind } from './mom'
+import type { EstateItem, EstateKind, EstateRoute, EstateStatus, Goal, Line, MomPlan, Pot, PotKind } from './mom'
+import { MomChart } from './MomChart'
 
 // A gentle page for a parent: where the money comes from, where it goes, what is set aside for joy,
 // and short lessons. Large type, light colours, all in Traditional Chinese.
 
 const KIND: Record<PotKind, string> = { cash: '銀行存款', gic: '定期存款 (GIC)', invest: '投資' }
 const STATUS: Record<EstateStatus, string> = { pending: '處理中', received: '已收到', unknown: '待確認' }
+const ROUTE: Record<EstateRoute, string> = { joint: '聯名，直接歸媽媽', estate: '經遺產處理，按法例分配' }
+const EKIND: Record<EstateKind, string> = { property: '物業', cash: '現金' }
+const ym = (s?: string) => (s && s.length >= 7 ? `${s.slice(0, 4)} 年 ${Number(s.slice(5, 7))} 月` : '')
 
 // ----------------------------------------------------------------- small pieces
 function Jars({ f }: { f: ReturnType<typeof flow> }) {
@@ -141,7 +145,8 @@ function lessons(p: MomPlan, f: ReturnType<typeof flow>): { t: string; body: Rea
       t: '七、爸爸沒有遺囑，遺產怎樣分？',
       body: <>
         <p>在卑詩省，沒有遺囑時，配偶可以先得到家居用品，再加首 <b>$300,000</b>，餘下的一半歸配偶，另一半由子女平分 (子女都是兩夫婦所生的情況)。</p>
-        <p>聯名持有的物業或戶口，一般直接歸在世的一方，不經遺產處理。遺產手續要向法院申請，通常需要幾個月至一年以上，所以計劃中遺產先不計入日常開支。</p>
+        <p>聯名持有 (joint tenancy) 的物業或戶口，直接歸在世的一方，不經遺產處理，只需到土地註冊處辦理過名。</p>
+        <p>只在爸爸一人名下的資產，要經遺產處理，向法院申請，通常需要幾個月至一年以上。{f.estateTotal > 0 ? `你的計劃中，經遺產處理的是 ${money(f.estateTotal)}，媽媽按法例可得 ${money(f.estateToHer)}。` : ''}</p>
         <p className="mom-src">這是一般資料，以律師意見為準。<a href="https://wiki.clicklaw.bc.ca/index.php/When_Someone_Dies_Without_a_Will" target="_blank" rel="noreferrer">Clicklaw 說明</a></p>
       </>,
     },
@@ -167,7 +172,7 @@ function lessons(p: MomPlan, f: ReturnType<typeof flow>): { t: string; body: Rea
       t: '十、你的計劃，一句話',
       body: f.filled ? (
         <p>每月收入 {money(f.monthIn)}，生活需要 {money(f.needs)}，每月有 {money(f.fun)} 開心錢。
-          {f.lastsTo === null ? ' 按現時計劃，錢足夠用到 100 歲以上。' : ` 按現時計劃，儲蓄可用到大約 ${f.lastsTo} 歲，我們會一起調整。`}
+          {f.lastsTo === null ? ` 按現時計劃，錢足夠用到 ${f.horizon} 歲。` : ` 按現時計劃，現金可用到大約 ${f.lastsTo} 歲，之後還有物業，我們會一起調整。`}
           {' '}有任何疑問，隨時問{helper}。</p>
       ) : <p>數字填好之後，這裏會用一句話說出你的計劃。</p>,
     },
@@ -192,9 +197,12 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
 
   const verdict = !f.filled
     ? { tone: 'wait', text: '先把收入和儲蓄填好，這裏就會告訴你錢夠不夠用。' }
-    : f.lastsTo === null
-      ? { tone: 'good', text: '按這個計劃，錢足夠用到 100 歲以上。可以放心享受生活。' }
-      : { tone: 'care', text: `按現時計劃，儲蓄可用到大約 ${f.lastsTo} 歲。不用擔心，我們會一起調整開支或投資。` }
+    : !f.costsFilled
+      ? { tone: 'wait', text: '收入和遺產已經填好。再填每月生活開支，計劃就會準確。' }
+      : f.lastsTo === null
+        ? { tone: 'good', text: `按這個計劃，錢足夠用到 ${f.horizon} 歲。可以放心享受生活。` }
+        : { tone: 'care', text: `按現時計劃，現金可用到大約 ${f.lastsTo} 歲，之後還有物業。不用擔心，我們會一起調整開支或投資。` }
+  const now = f.series[0]
 
   return (
     <main className="mom tc-text">
@@ -221,7 +229,7 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
         <div><b>{money(f.monthIn)}</b><span>每月收入</span></div>
         <div><b>{money(f.needs)}</b><span>每月生活需要</span></div>
         <div><b>{money(f.fun)}</b><span>每月開心錢</span></div>
-        <div><b>{money(f.savings)}</b><span>儲蓄總額</span></div>
+        <div><b>{money((now?.total ?? f.savings) + (now && now.year < Number((p.estate_arrives || '').slice(0, 4)) ? f.estateCash : 0))}</b><span>淨資產 (連遺產)</span></div>
       </div>
 
       {edit && (
@@ -233,6 +241,9 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
             <label>儲蓄預計回報 (每年 %)<Num value={d.ret} step={0.1} onChange={(n) => set({ ret: n })} /></label>
             <label>物價上升 (每年 %)<Num value={d.infl} step={0.1} onChange={(n) => set({ infl: n })} /></label>
             <label>備用金要夠幾個月<Num value={d.safety_months} onChange={(n) => set({ safety_months: n })} /></label>
+            <label>計劃到幾歲<Num value={d.horizon ?? 120} onChange={(n) => set({ horizon: n })} /></label>
+            <label>遺產現金預計收到<input type="month" value={d.estate_arrives ?? ''} onChange={(e) => set({ estate_arrives: e.target.value })} /></label>
+            <label className="check"><span><input type="checkbox" checked={d.same_children !== false} onChange={(e) => set({ same_children: e.target.checked })} /> 子女全部是兩夫婦所生</span></label>
           </div>
         </section>
       )}
@@ -240,6 +251,10 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
       <div className="mom-grid">
         <Section title="每月的錢怎樣分" sub="三個錢罐" wide>
           <Jars f={f} />
+        </Section>
+
+        <Section title="淨資產走勢" sub={`由今日到 ${f.horizon} 歲，每年一點`} wide>
+          <MomChart series={f.series} arrivesYear={Number((p.estate_arrives || '').slice(0, 4)) || null} runsOut={f.costsFilled ? f.lastsTo : null} />
         </Section>
 
         <Section title="錢從哪裏來" sub="每月收入">
@@ -295,11 +310,12 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
             </div>
           )}
           <h3>錢可以用到幾歲</h3>
-          <p>{!f.filled || f.age === null ? '填好數字後會計算。' : f.lastsTo === null
-            ? `現時 ${f.age} 歲。按每年回報 ${p.ret}%、物價上升 ${p.infl}% 計算，儲蓄足夠用到 100 歲以上。`
-            : `現時 ${f.age} 歲。按每年回報 ${p.ret}%、物價上升 ${p.infl}% 計算，儲蓄可用到大約 ${f.lastsTo} 歲。`}
+          <p>{!f.filled || f.age === null ? '填好數字後會計算。' : !f.costsFilled ? '填好每月生活開支後會計算。' : f.lastsTo === null
+            ? `現時 ${f.age} 歲。按每年回報 ${p.ret}%、物價上升 ${p.infl}% 計算，現金足夠用到 ${f.horizon} 歲，物業不需要出售。`
+            : `現時 ${f.age} 歲。按每年回報 ${p.ret}%、物價上升 ${p.infl}% 計算，現金可用到大約 ${f.lastsTo} 歲，之後可以考慮用物業 (例如出售或縮細)。`}
           </p>
-          <p className="mom-note">這個計算未包括遺產。遺產到手後，計劃只會更穩陣。</p>
+          {f.bridge > 0 && <p className="mom-note">遺產現金到手之前，現金最多短缺約 {money(f.bridge)}。這段時間由{p.helper?.trim() || '家人'}先墊支，遺產到手後歸還。</p>}
+          {f.estateCash > 0 && <p className="mom-note">已計入遺產現金 {money(f.estateCash)}，預計 {ym(p.estate_arrives)} 收到。</p>}
         </Section>
 
         <Section title="爸爸的遺產" sub="處理需時，不急">
@@ -307,13 +323,19 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
             <ul className="mom-lines">
               {p.estate.map((e) => (
                 <li key={e.key}>
-                  <span>{e.label}{e.note && <small>{e.note}</small>}</span>
+                  <span>{e.label}<small>{EKIND[e.kind ?? 'property']}，{ROUTE[e.route ?? 'estate']}{e.note ? `，${e.note}` : ''}</small></span>
                   <b><em className={`mom-chip ${e.status}`}>{STATUS[e.status]}</em>{e.value ? money(e.value) : ''}</b>
                 </li>
               ))}
             </ul>
           ) : <p className="mom-empty">未有資料。</p>}
-          {f.estatePending > 0 && <p className="mom-note">處理中的資產約 {money(f.estatePending)} (估值)。不同資產怎樣分，請看下面第七課。</p>}
+          {f.estateTotal > 0 && (
+            <div className="mom-split">
+              <p><b>經遺產處理：{money(f.estateTotal)}</b></p>
+              <p>按卑詩省法例 (沒有遺囑)，媽媽先得 {money(Math.min(f.estateTotal, p.same_children !== false ? 300000 : 150000))}，再得餘下的一半 {money(f.estateToHer - Math.min(f.estateTotal, p.same_children !== false ? 300000 : 150000))}，合共 <b>{money(f.estateToHer)}</b>。另一半由子女平分。</p>
+              {f.propertyToHer > 0 && <p>聯名物業直接歸媽媽，共 <b>{money(f.propertyToHer)}</b> (今日估值)。</p>}
+            </div>
+          )}
         </Section>
 
         <Section title="理財小課堂" sub="每次讀一課就夠" wide>
@@ -387,11 +409,17 @@ function EstateEdit({ items, onChange }: { items: EstateItem[]; onChange: (e: Es
           <label>狀態<select value={x.status} onChange={(e) => set(i, { status: e.target.value as EstateStatus })}>
             {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select></label>
+          <label>種類<select value={x.kind ?? 'property'} onChange={(e) => set(i, { kind: e.target.value as EstateKind })}>
+            {Object.entries(EKIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select></label>
+          <label>怎樣傳給媽媽<select value={x.route ?? 'estate'} onChange={(e) => set(i, { route: e.target.value as EstateRoute })}>
+            {Object.entries(ROUTE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select></label>
           <input aria-label="備註" placeholder="備註" value={x.note ?? ''} onChange={(e) => set(i, { note: e.target.value })} />
           <button type="button" className="mom-x" aria-label={`刪除 ${x.label}`} onClick={() => onChange(items.filter((_, j) => j !== i))}>×</button>
         </div>
       ))}
-      <button type="button" className="mom-add" onClick={() => onChange([...items, { key: newKey(), label: '', value: null, status: 'pending' }])}>＋ 加一項資產</button>
+      <button type="button" className="mom-add" onClick={() => onChange([...items, { key: newKey(), label: '', value: null, status: 'pending', kind: 'cash', route: 'estate' }])}>＋ 加一項資產</button>
     </div>
   )
 }

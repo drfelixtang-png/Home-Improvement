@@ -119,7 +119,8 @@ its next date. Tables: `household` (the family profile, kept only in the databas
 
 A calm money plan for a parent, in Traditional Chinese with large type and a light theme
 (printable). Monthly income and costs split into three jars (living, fun, safety), a
-wish list with monthly set-asides, savings with an emergency-fund gauge, an estimate of
-the age the savings last to (in today's dollars, after inflation), estate items with
-their status, and ten short money lessons. Every figure lives in the `mom_plan` table
+wish list with monthly set-asides, savings with an emergency-fund gauge, a year-by-year
+net worth chart to age 120 (property and cash stacked, in today's dollars, after
+inflation), estate items marked joint (straight to her) or through the estate (split by
+BC law: $300,000 plus half the rest), and ten short money lessons. Every figure lives in the `mom_plan` table
 (one JSON document, owner only); "修改數字" edits it on the page.
