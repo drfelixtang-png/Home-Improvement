@@ -114,3 +114,12 @@ and one list of everything that becomes due: house maintenance, emergency plan, 
 check-ups, car service and insurance, bills and documents. "Done" moves a repeating item to
 its next date. Tables: `household` (the family profile, kept only in the database) and
 `home_items`. The morning summary includes Home items due within 7 days.
+
+### Mom page (`/board/#/mom`)
+
+A calm money plan for a parent, in Traditional Chinese with large type and a light theme
+(printable). Monthly income and costs split into three jars (living, fun, safety), a
+wish list with monthly set-asides, savings with an emergency-fund gauge, an estimate of
+the age the savings last to (in today's dollars, after inflation), estate items with
+their status, and ten short money lessons. Every figure lives in the `mom_plan` table
+(one JSON document, owner only); "修改數字" edits it on the page.

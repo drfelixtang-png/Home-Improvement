@@ -14,6 +14,9 @@ import { MePage } from './MePage'
 import { ReviewPage } from './ReviewPage'
 import { HomePage } from './HomePage'
 import { FinancePage } from './FinancePage'
+import { MomPage } from './MomPage'
+import { loadMomPlan } from './mom'
+import type { MomPlan } from './mom'
 import { loadFinance, loadFx } from './finance'
 import type { Finance, Fx } from './finance'
 import { alertLines, dueState, loadAlerts, loadHomeItems, loadHousehold } from './home'
@@ -185,6 +188,11 @@ function Board({ session }: { session: Session }) {
   useEffect(() => { if (onFinance) setFinSeen(true) }, [onFinance])
   const [fin, reloadFin] = useLoad<Finance>(loadFinance, [], finSeen)
   const [fx, reloadFx] = useLoad<Fx>(loadFx, [], finSeen)
+  // Mom's plan loads only once her page is opened.
+  const onMom = route === 'mom'
+  const [momSeen, setMomSeen] = useState(onMom)
+  useEffect(() => { if (onMom) setMomSeen(true) }, [onMom])
+  const [mom, reloadMom] = useLoad<MomPlan>(loadMomPlan, [], momSeen)
   const watch = settings?.watchlist ?? []
   const [mk, reloadMk] = useLoad<Quote[]>(() => loadMarkets(watch), [JSON.stringify(watch)], settings !== null)
 
@@ -196,7 +204,7 @@ function Board({ session }: { session: Session }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [route])
 
-  const refreshAll = () => { reloadSnap(); reloadWx(); reloadNews(); reloadSp(); reloadMk(); reloadWa(); reloadCi(); reloadRv(); reloadHh(); reloadHi(); reloadAl(); if (finSeen) { reloadFin(); reloadFx() } }
+  const refreshAll = () => { reloadSnap(); reloadWx(); reloadNews(); reloadSp(); reloadMk(); reloadWa(); reloadCi(); reloadRv(); reloadHh(); reloadHi(); reloadAl(); if (finSeen) { reloadFin(); reloadFx() } if (momSeen) reloadMom() }
   const save = async (patch: Partial<BoardSettings>) => {
     await saveSettings(session.user.id, patch)
     setSettings((s) => (s ? { ...s, ...patch } : s))
@@ -242,8 +250,8 @@ function Board({ session }: { session: Session }) {
 
   const panel = PANELS[route]
   const myName = hh.data?.people.find((p) => p.relation === 'self')?.name ?? ''
-  const page: 'today' | 'me' | 'review' | 'home' | 'finance' =
-    route === 'me' ? 'me' : route === 'review' ? 'review' : route === 'home' ? 'home' : onFinance ? 'finance' : 'today'
+  const page: 'today' | 'me' | 'review' | 'home' | 'finance' | 'mom' =
+    route === 'mom' ? 'mom' : route === 'me' ? 'me' : route === 'review' ? 'review' : route === 'home' ? 'home' : onFinance ? 'finance' : 'today'
   const alerts = al.data ? alertLines(al.data) : null
   const loudAlerts = (alerts ?? []).filter((a) => a.severity !== 'info')
   const homeDue = (hi.data ?? []).filter((i) => { const st = dueState(i, vanDate(now)).state; return st === 'overdue' || st === 'week' }).length
@@ -285,9 +293,12 @@ function Board({ session }: { session: Session }) {
         <a href="#/review" className={page === 'review' ? 'on' : ''} aria-current={page === 'review' ? 'page' : undefined}>Review <span className="tc">回顧</span></a>
         <a href="#/home" className={page === 'home' ? 'on' : ''} aria-current={page === 'home' ? 'page' : undefined}>Home <span className="tc">家</span>{(homeDue > 0 || loudAlerts.length > 0) && <span className="badge" aria-label="Home items need attention">{homeDue + loudAlerts.length}</span>}</a>
         <a href="#/finance" className={page === 'finance' ? 'on' : ''} aria-current={page === 'finance' ? 'page' : undefined}>Finance <span className="tc">財務</span></a>
+        <a href="#/mom" className={page === 'mom' ? 'on' : ''} aria-current={page === 'mom' ? 'page' : undefined}>Mom <span className="tc">媽媽</span></a>
       </nav>
 
-      {page === 'finance' ? (
+      {page === 'mom' ? (
+        wrap(mom, (d) => <MomPage key={JSON.stringify(d)} plan={d} born={hh.data?.people.find((p) => p.relation === 'mother')?.born} userId={session.user.id} onReload={reloadMom} />)
+      ) : page === 'finance' ? (
         fin.error ? <Problem msg={fin.error} /> : fin.data === undefined || fx.data === undefined ? <Loading /> : (
           <FinancePage f={fin.data} fx={fx.data} userId={session.user.id} onReload={reloadFin} lang={lang} tab={route.split('/')[1] ?? 'overview'} />
         )
