@@ -749,3 +749,13 @@ ul.plain { margin: 0; padding-left: 18px; } ul.plain li { margin: 4px 0; }
 .mom-goals .mom-goal-note { display: block; font-size: 0.82rem; }
 .mom-edit-row .check { justify-content: flex-end; }
 .mom-edit-row .check input { width: auto; margin-right: 4px; }
+.mom-jarcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 980px) { .mom-jarcards { grid-template-columns: 1fr; } }
+.mom-jarcard { border: 1px solid var(--m-line); border-radius: 10px; padding: 12px 14px; border-top-width: 6px; background: #fffdf9; min-width: 0; }
+.mom-jarcard.jc-need { border-top-color: var(--m-need); } .mom-jarcard.jc-fun { border-top-color: var(--m-fun); } .mom-jarcard.jc-goal { border-top-color: var(--m-goal); }
+.mom-jarcard h3 { margin: 0; color: var(--m-ink); font-size: 1.15rem; display: flex; align-items: center; gap: 8px; }
+.mom-jarcard h3 i { width: 14px; height: 14px; border-radius: 4px; }
+.mom-jarcard h3 b { margin-left: auto; font-family: var(--sans); font-variant-numeric: tabular-nums; }
+.mom-jarcard h3 b small { font-size: 0.8rem; color: var(--m-soft); font-weight: 500; }
+.mom-jarcard .mom-edit-row.goal { grid-template-columns: 1fr 1fr; }
+.mom-note.warn { color: #a5441c; }

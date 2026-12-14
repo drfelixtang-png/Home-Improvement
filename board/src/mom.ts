@@ -20,6 +20,11 @@ export interface EstateItem {
   route?: EstateRoute; kind?: EstateKind
 }
 
+/** One thing a jar pays for: a monthly amount, or a yearly cost (a trip) set aside by the month. Leave both empty for "the rest". */
+export interface JarItem { key: string; label: string; amount?: number; yearly?: number; note?: string }
+export type JarKey = 'need' | 'fun' | 'goal'
+export const itemMonthly = (i: JarItem) => (i.yearly ? i.yearly / 12 : i.amount || 0)
+
 export interface MomPlan {
   name?: string               // how the page greets her, for example 媽媽
   helper?: string             // who to call about money, for example a son's name
@@ -38,13 +43,14 @@ export interface MomPlan {
   horizon?: number            // plan to this age
   leave?: number              // cash left at the horizon, today's dollars (0: spend it all; property goes to the children)
   split?: { need: number; fun: number; goal: number }   // how the free budget is shared, percent
+  jars?: Partial<Record<JarKey, JarItem[]>>               // what each jar pays for
 }
 
 export const EMPTY_PLAN: MomPlan = {
   name: '媽媽', helper: '', income: [], needs: [], yearly: [], fun: 0, savings: [],
   safety_months: 12, goals: [], estate: [], ret: 4, infl: 2.5,
   estate_arrives: '2027-12', same_children: true, horizon: 120, leave: 0,
-  split: { need: 55, fun: 30, goal: 15 },
+  split: { need: 50, fun: 40, goal: 10 },
 }
 
 export async function loadMomPlan(): Promise<MomPlan> {
@@ -153,7 +159,7 @@ export function flow(p: MomPlan, born?: string, today: Date = new Date()): Flow 
   const series = pts.map((d) => ({ ...d, cash: Math.max(0, d.cash), total: Math.max(0, d.cash) + d.property }))
 
   const free = Math.max(0, budget - fixed)
-  const sp = p.split ?? { need: 55, fun: 30, goal: 15 }
+  const sp = p.split ?? { need: 50, fun: 40, goal: 10 }
   const tot = sp.need + sp.fun + sp.goal || 1
   return {
     monthIn, fixed, budget, draw: budget - monthIn, free,

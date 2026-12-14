@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { EMPTY_PLAN, buyingPower, flow, goalMonthly, money, newKey, saveMomPlan } from './mom'
-import type { EstateItem, EstateKind, EstateRoute, EstateStatus, Goal, Line, MomPlan, Pot, PotKind } from './mom'
+import { EMPTY_PLAN, buyingPower, flow, goalMonthly, itemMonthly, money, newKey, saveMomPlan } from './mom'
+import type { EstateItem, EstateKind, EstateRoute, EstateStatus, Goal, JarItem, JarKey, Line, MomPlan, Pot, PotKind } from './mom'
 import { MomChart } from './MomChart'
 
 // A gentle budget page for a parent. It works backwards: the most she can spend each month so her
@@ -34,6 +34,62 @@ function Jars({ f }: { f: F }) {
           <li key={p.k}><i className={`j-${p.k}`} />{p.label}<b>{money(p.v)}</b></li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+const JARS: { k: JarKey; label: string; sub: string }[] = [
+  { k: 'need', label: '生活錢', sub: '每日生活所需' },
+  { k: 'fun', label: '開心錢', sub: '旅行和享受，用了不需要內疚' },
+  { k: 'goal', label: '心願錢', sub: '特別日子和新心願' },
+]
+
+function JarCards({ p, f, edit, d, set }: { p: MomPlan; f: F; edit: boolean; d: MomPlan; set: (x: Partial<MomPlan>) => void }) {
+  return (
+    <div className="mom-jarcards">
+      {JARS.map((j) => {
+        const total = f[j.k]
+        const items = (edit ? d : p).jars?.[j.k] ?? []
+        const fixedSum = items.reduce((s, i) => s + itemMonthly(i), 0)
+        const rest = items.find((i) => !i.amount && !i.yearly)
+        const left = total - fixedSum
+        return (
+          <div key={j.k} className={`mom-jarcard jc-${j.k}`}>
+            <h3><i className={`j-${j.k}`} />{j.label}<b>{money(total)}<small>／月</small></b></h3>
+            <p className="mom-note">{j.sub}</p>
+            {edit ? <JarEdit items={items} onChange={(x) => set({ jars: { ...d.jars, [j.k]: x } })} /> : (
+              <ul className="mom-lines">
+                {items.map((i) => (
+                  <li key={i.key}>
+                    <span>{i.label}{(i.yearly || i.note) && <small>{i.yearly ? `每年 ${money(i.yearly)}，每月預留` : ''}{i.yearly && i.note ? '；' : ''}{i.note ?? ''}</small>}</span>
+                    <b>{i === rest ? money(Math.max(0, left)) : money(itemMonthly(i))}</b>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!edit && left < -1 && <p className="mom-note warn">項目合共 {money(fixedSum)}，比這個錢罐多 {money(-left)}。可以在設定中把百分比調高一點。</p>}
+            {!edit && !rest && left > 1 && <p className="mom-note">還有 {money(left)} 可以自由使用。</p>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function JarEdit({ items, onChange }: { items: JarItem[]; onChange: (x: JarItem[]) => void }) {
+  const set = (i: number, patch: Partial<JarItem>) => onChange(items.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  return (
+    <div className="mom-edit">
+      {items.map((x, i) => (
+        <div className="mom-edit-row goal" key={x.key}>
+          <input aria-label="項目" placeholder="項目" value={x.label} onChange={(e) => set(i, { label: e.target.value })} />
+          <label>每月<Num value={x.amount ?? null} onChange={(n) => set(i, { amount: n, yearly: undefined })} /></label>
+          <label>或每年<Num value={x.yearly ?? null} onChange={(n) => set(i, { yearly: n, amount: undefined })} /></label>
+          <input aria-label="備註" placeholder="備註" value={x.note ?? ''} onChange={(e) => set(i, { note: e.target.value })} />
+          <button type="button" className="mom-x" aria-label={`刪除 ${x.label}`} onClick={() => onChange(items.filter((_, j) => j !== i))}>×</button>
+        </div>
+      ))}
+      <button type="button" className="mom-add" onClick={() => onChange([...items, { key: newKey(), label: '' }])}>＋ 加一項 <span className="sub inline">每月和每年都留空，就是「其餘」</span></button>
     </div>
   )
 }
@@ -99,9 +155,9 @@ function lessons(p: MomPlan, f: F): { t: string; body: ReactNode }[] {
       t: '二、三個錢罐：生活、開心、心願',
       body: <>
         <ul>
-          <li><b>生活錢</b>：食物、水電、電話、交通、醫療。</li>
-          <li><b>開心錢</b>：飲茶、買花、探朋友、送禮物給孫女。用了不需要內疚。</li>
-          <li><b>心願錢</b>：每月儲起，用來旅行、回香港探親、學新東西。</li>
+          <li><b>生活錢</b>：食物、水電、電話、交通、醫療、衣服。</li>
+          <li><b>開心錢</b>：每年回香港和去亞洲旅行、飲茶聚會、興趣、禮物。用了不需要內疚。</li>
+          <li><b>心願錢</b>：特別日子 (例如孫女生日、畢業)、家居添置、突然想做的事。</li>
         </ul>
         <p>物業的地稅、保險和管理費，計劃已經先預留，不用另外擔心。</p>
       </>,
@@ -190,6 +246,7 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
   const set = (patch: Partial<MomPlan>) => setD((x) => ({ ...x, ...patch }))
   const name = p.name || EMPTY_PLAN.name
   const sp = d.split ?? EMPTY_PLAN.split!
+  const trips = (p.jars?.fun ?? []).filter((i) => i.yearly)
   const helper = p.helper?.trim() || '家人'
 
   const save = async () => {
@@ -228,7 +285,7 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
 
       <div className="mom-stats">
         <div><b>{money(f.need)}</b><span>每月生活錢</span></div>
-        <div><b>{money(f.fun)}</b><span>每月開心錢</span></div>
+        <div><b>{money(f.fun)}</b><span>每月開心錢 (包括旅行)</span></div>
         <div><b>{money(f.goal)}</b><span>每月心願錢</span></div>
         <div><b>{money(now?.total ?? 0)}</b><span>今日淨資產</span></div>
       </div>
@@ -278,15 +335,12 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
           {!edit && <p className="mom-note">合共每月約 {money(f.fixed)}，已經從預算中扣除。</p>}
         </Section>
 
-        <Section title="生活錢" sub={`每月 ${money(f.need)}`}>
-          <p>用來支付日常生活：</p>
-          <ul className="mom-ideas"><li>食物及日用品</li><li>水電煤、電話</li><li>交通</li><li>醫療、牙科、眼鏡</li><li>衣服及家居用品</li></ul>
-          <p className="mom-note">用不完的，可以撥入心願錢。</p>
+        <Section title="三個錢罐，用在甚麼" sub="每個錢罐的項目和金額" wide>
+          <JarCards p={p} f={f} edit={edit} d={d} set={set} />
+          {!edit && trips.length > 0 && <p className="mom-note">旅行費用由開心錢每月預留，每年 {money(trips.reduce((s, t) => s + (t.yearly ?? 0), 0))}。出發時從儲起的旅行錢支付。</p>}
         </Section>
 
-        <Section title="開心錢與心願" sub="用了不需要內疚">
-          <p className="mom-fun">每月 <b>{money(f.fun)}</b> 隨意用：飲茶、買花、探朋友、送禮物給孫女。</p>
-          <h3>心願清單 <small className="mom-note">每月心願錢 {money(f.goal)}</small></h3>
+        <Section title="心願清單" sub="一次性的心願，從心願錢儲起">
           {edit ? <GoalsEdit goals={d.goals} onChange={(goals) => set({ goals })} /> : p.goals.length ? (
             <ul className="mom-goals">
               {p.goals.map((g) => {
@@ -296,16 +350,14 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
                   <li key={g.key}>
                     <div className="mom-goal-top"><span>{g.label}{g.yearly && <em className="mom-chip received">每年</em>}</span><b>{money(g.cost)}</b></div>
                     {!g.yearly && <div className="mom-progress"><span style={{ width: `${pct}%` }} /></div>}
-                    <small>{g.yearly ? `每月存 ${money(goalMonthly(g))}，每年都去` : left > 0 ? `每月存 ${money(goalMonthly(g))}，${ym(g.by)}就夠` : '已經儲夠，可以出發！'}</small>
+                    <small>{g.yearly ? `每月存 ${money(goalMonthly(g))}，每年都去` : left > 0 ? `每月存 ${money(goalMonthly(g))}，${ym(g.by)}就夠` : '已經儲夠！'}</small>
                     {g.note && <small className="mom-goal-note">{g.note}</small>}
                   </li>
                 )
               })}
             </ul>
-          ) : <p className="mom-empty">每年大約有 {money(f.goal * 12)} 心願錢。想去旅行、回香港探親、學一樣新東西？寫下來吧。</p>}
-          {!edit && p.goals.length > 0 && (goalMonths > f.goal + 1
-            ? <p className="mom-note">心願需要每月 {money(goalMonths)}，比心願錢 {money(f.goal)} 多。可以在設定中把心願錢的百分比調高一點。</p>
-            : <p className="mom-note">心願每月需要 {money(goalMonths)}，心願錢 {money(f.goal)} 足夠，還有 {money(f.goal - goalMonths)} 可以留給其他心願。</p>)}
+          ) : <p className="mom-empty">每年大約有 {money(f.goal * 12)} 心願錢。想學一樣新東西、添置家具，或者為孫女準備一份大禮物？寫下來吧。</p>}
+          {!edit && p.goals.length > 0 && goalMonths > f.goal + 1 && <p className="mom-note">心願需要每月 {money(goalMonths)}，比心願錢 {money(f.goal)} 多，可以把目標月份推遲一點。</p>}
         </Section>
 
         <Section title="儲蓄" sub="慢慢用，不用全部放在銀行">
