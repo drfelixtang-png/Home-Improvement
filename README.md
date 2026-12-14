@@ -114,3 +114,15 @@ and one list of everything that becomes due: house maintenance, emergency plan, 
 check-ups, car service and insurance, bills and documents. "Done" moves a repeating item to
 its next date. Tables: `household` (the family profile, kept only in the database) and
 `home_items`. The morning summary includes Home items due within 7 days.
+
+### Mom page (`/board/#/mom`)
+
+A calm budget page for a parent, in Traditional Chinese with large type and a light theme
+(printable). It works backwards: the most she can spend each month, in today's dollars,
+so her cash runs down to a chosen amount (default zero) at a chosen age (default 120)
+while the property is kept for the children. The budget is rent plus a steady draw from
+savings and estate cash; property costs come off the top and the rest is split into
+living, fun and wish money (percentages editable). A year-by-year chart shows cash only or
+net worth with property. Estate items are marked joint (straight to her) or through the
+estate (split by BC law: $300,000 plus half the rest). Ten short money lessons. Every
+figure lives in the `mom_plan` table (one JSON document, owner only).
