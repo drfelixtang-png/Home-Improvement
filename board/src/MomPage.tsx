@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { EMPTY_PLAN, buyingPower, flow, goalMonthly, itemMonthly, money, newKey, saveMomPlan } from './mom'
 import type { EstateItem, EstateKind, EstateRoute, EstateStatus, Goal, JarItem, JarKey, Line, MomPlan, Pot, PotKind } from './mom'
 import { MomChart } from './MomChart'
@@ -15,63 +15,125 @@ const ROUTE: Record<EstateRoute, string> = { joint: '聯名，直接歸媽媽', 
 const EKIND: Record<EstateKind, string> = { property: '物業', cash: '現金' }
 const ym = (s?: string) => (s && s.length >= 7 ? `${s.slice(0, 4)} 年 ${Number(s.slice(5, 7))} 月` : '')
 
-// ----------------------------------------------------------------- small pieces
-function Jars({ f }: { f: F }) {
-  const parts = [
-    { k: 'need', label: '生活錢', v: f.need },
-    { k: 'fun', label: '開心錢', v: f.fun },
-    { k: 'goal', label: '心願錢', v: f.goal },
-    { k: 'fixed', label: '物業固定開支', v: f.fixed },
-  ]
-  const total = Math.max(f.budget, 1)
+// ----------------------------------------------------------------- budget: yearly and monthly
+type Split = { need: number; fun: number; goal: number }
+const JARS: { k: JarKey; label: string; sub: string }[] = [
+  { k: 'need', label: '生活錢', sub: '每日生活所需' },
+  { k: 'fun', label: '開心錢', sub: '享受生活，用了不需要內疚' },
+  { k: 'goal', label: '心願錢', sub: '特別日子和新心願' },
+]
+const yearlyOf = (items: JarItem[] = []) => items.filter((i) => i.yearly)
+const monthlyOf = (items: JarItem[] = []) => items.filter((i) => !i.yearly)
+const sumYearly = (items: JarItem[] = []) => items.reduce((s, i) => s + (i.yearly ?? 0), 0)
+
+/** Change one jar's share; the difference comes from (or goes to) the other jars, wish money first. */
+function rebalance(sp: Split, k: JarKey, v: number): Split {
+  const order: Record<JarKey, JarKey[]> = { need: ['goal', 'fun'], fun: ['goal', 'need'], goal: ['fun', 'need'] }
+  const tot = sp.need + sp.fun + sp.goal || 100
+  const next: Split = { need: (sp.need / tot) * 100, fun: (sp.fun / tot) * 100, goal: (sp.goal / tot) * 100 }
+  let delta = Math.max(0, Math.min(100, v)) - next[k]
+  next[k] += delta
+  for (const o of order[k]) {
+    const take = delta > 0 ? Math.min(delta, next[o]) : delta
+    next[o] -= take
+    delta -= take
+    if (Math.abs(delta) < 1e-9) break
+  }
+  next[k] -= delta   // nothing left to take from
+  return { need: Math.round(next.need), fun: Math.round(next.fun), goal: 100 - Math.round(next.need) - Math.round(next.fun) }
+}
+
+/** What each jar has left for the month once its yearly items are set aside. */
+const jarMonth = (p: MomPlan, f: F, k: JarKey) => f[k] - sumYearly(p.jars?.[k]) / 12
+
+function YearBudget({ p, f, edit, d, set }: { p: MomPlan; f: F; edit: boolean; d: MomPlan; set: (x: Partial<MomPlan>) => void }) {
+  const year = f.budget * 12
+  const propYear = f.fixed * 12
+  const trips = JARS.flatMap((j) => yearlyOf(p.jars?.[j.k]).map((i) => ({ ...i, jar: j })))
+  const tripYear = trips.reduce((s, i) => s + (i.yearly ?? 0), 0)
+  const toMonths = year - propYear - tripYear
   return (
-    <div className="mom-jars">
-      <div className="mom-bar" role="img" aria-label="每月預算的分配">
-        {parts.map((p) => p.v > 0 && <span key={p.k} className={`j-${p.k}`} style={{ width: `${(p.v / total) * 100}%` }} />)}
+    <div className="mom-year">
+      <div className="mom-year-total"><span>全年可以使用</span><b>{money(year)}</b><small>即每月 {money(f.budget)} × 12</small></div>
+      <div className="mom-year-cols">
+        <div>
+          <h3>物業開支 <b>{money(propYear)}</b></h3>
+          {edit ? <>
+            <LinesEdit lines={d.yearly} onChange={(yearly) => set({ yearly })} hint="每年一次，例如地稅、保險" />
+            <h3>每月付的物業開支</h3>
+            <LinesEdit lines={d.needs} onChange={(needs) => set({ needs })} hint="例如管理費" />
+          </> : (
+            <ul className="mom-lines">
+              {p.yearly.map((l) => <li key={l.key}><span>{l.label}{l.note && <small>{l.note}</small>}</span><b>{money(l.amount)}</b></li>)}
+              {p.needs.map((l) => <li key={l.key}><span>{l.label}<small>每月 {money(l.amount)} × 12</small></span><b>{money(l.amount * 12)}</b></li>)}
+            </ul>
+          )}
+        </div>
+        <div>
+          <h3>旅行及每年項目 <b>{money(tripYear)}</b></h3>
+          {trips.length ? (
+            <ul className="mom-lines">
+              {trips.map((i) => (
+                <li key={i.key}>
+                  <span>{i.label}<em className={`mom-chip jarchip-${i.jar.k}`}>{i.jar.label}</em>{i.note && <small>{i.note}</small>}</span>
+                  <b>{money(i.yearly ?? 0)}<small>每月預留 {money((i.yearly ?? 0) / 12)}</small></b>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="mom-empty">在下面錢罐的項目填「每年」金額，就會出現在這裏。</p>}
+        </div>
       </div>
-      <ul className="mom-legend">
-        {parts.map((p) => (
-          <li key={p.k}><i className={`j-${p.k}`} />{p.label}<b>{money(p.v)}</b></li>
-        ))}
-      </ul>
+      <div className="mom-year-rest">
+        <span>餘下分到十二個月</span><b>{money(Math.max(0, toMonths))}</b><small>即每月 {money(Math.max(0, toMonths) / 12)}，放入下面三個錢罐</small>
+      </div>
     </div>
   )
 }
 
-const JARS: { k: JarKey; label: string; sub: string }[] = [
-  { k: 'need', label: '生活錢', sub: '每日生活所需' },
-  { k: 'fun', label: '開心錢', sub: '旅行和享受，用了不需要內疚' },
-  { k: 'goal', label: '心願錢', sub: '特別日子和新心願' },
-]
-
-function JarCards({ p, f, edit, d, set }: { p: MomPlan; f: F; edit: boolean; d: MomPlan; set: (x: Partial<MomPlan>) => void }) {
+function MonthBudget({ p, f, edit, d, set, sp, onSplit }: { p: MomPlan; f: F; edit: boolean; d: MomPlan; set: (x: Partial<MomPlan>) => void; sp: Split; onSplit: (s: Split) => void }) {
+  const months = JARS.map((j) => ({ ...j, v: jarMonth(p, f, j.k) }))
+  const total = Math.max(1, months.reduce((s, m) => s + Math.max(0, m.v), 0))
   return (
-    <div className="mom-jarcards">
-      {JARS.map((j) => {
-        const total = f[j.k]
-        const items = (edit ? d : p).jars?.[j.k] ?? []
-        const fixedSum = items.reduce((s, i) => s + itemMonthly(i), 0)
-        const rest = items.find((i) => !i.amount && !i.yearly)
-        const left = total - fixedSum
-        return (
-          <div key={j.k} className={`mom-jarcard jc-${j.k}`}>
-            <h3><i className={`j-${j.k}`} />{j.label}<b>{money(total)}<small>／月</small></b></h3>
-            <p className="mom-note">{j.sub}</p>
-            {edit ? <JarEdit items={items} onChange={(x) => set({ jars: { ...d.jars, [j.k]: x } })} /> : (
-              <ul className="mom-lines">
-                {items.map((i) => (
-                  <li key={i.key}>
-                    <span>{i.label}{(i.yearly || i.note) && <small>{i.yearly ? `每年 ${money(i.yearly)}，每月預留` : ''}{i.yearly && i.note ? '；' : ''}{i.note ?? ''}</small>}</span>
-                    <b>{i === rest ? money(Math.max(0, left)) : money(itemMonthly(i))}</b>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {!edit && left < -1 && <p className="mom-note warn">項目合共 {money(fixedSum)}，比這個錢罐多 {money(-left)}。可以在設定中把百分比調高一點。</p>}
-            {!edit && !rest && left > 1 && <p className="mom-note">還有 {money(left)} 可以自由使用。</p>}
-          </div>
-        )
-      })}
+    <div className="mom-month">
+      <div className="mom-bar" role="img" aria-label="每月三個錢罐的分配">
+        {months.map((m) => m.v > 0 && <span key={m.k} className={`j-${m.k}`} style={{ width: `${(m.v / total) * 100}%` }} />)}
+      </div>
+      <div className="mom-sliders">
+        {JARS.map((j) => (
+          <label key={j.k} className={`mom-slider sl-${j.k}`}>
+            <span><i className={`j-${j.k}`} />{j.label}<b>{sp[j.k]}%</b></span>
+            <input type="range" min={0} max={100} step={1} value={sp[j.k]} style={{ '--pct': `${sp[j.k]}%` } as CSSProperties} aria-label={`${j.label} 佔的百分比`} onChange={(e) => onSplit(rebalance(sp, j.k, Number(e.target.value)))} />
+            <small>全年 {money(f[j.k] * 12)}{sumYearly(p.jars?.[j.k]) > 0 ? `，其中每年項目 ${money(sumYearly(p.jars?.[j.k]))}` : ''}</small>
+          </label>
+        ))}
+      </div>
+      <div className="mom-jarcards">
+        {months.map((j) => {
+          const items = (edit ? d : p).jars?.[j.k] ?? []
+          const monthly = monthlyOf(items)
+          const fixedSum = monthly.reduce((s, i) => s + itemMonthly(i), 0)
+          const rest = monthly.find((i) => !i.amount)
+          const left = j.v - fixedSum
+          return (
+            <div key={j.k} className={`mom-jarcard jc-${j.k}`}>
+              <h3><i className={`j-${j.k}`} />{j.label}<b>{money(Math.max(0, j.v))}<small>／月</small></b></h3>
+              <p className="mom-note">{j.sub}</p>
+              {edit ? <JarEdit items={items} onChange={(x) => set({ jars: { ...d.jars, [j.k]: x } })} /> : (
+                <ul className="mom-lines">
+                  {monthly.map((i) => (
+                    <li key={i.key}>
+                      <span>{i.label}{i.note && <small>{i.note}</small>}</span>
+                      <b>{i === rest ? money(Math.max(0, left)) : money(itemMonthly(i))}</b>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!edit && left < -1 && <p className="mom-note warn">項目合共 {money(fixedSum)}，比這個錢罐多 {money(-left)}。把上面的滑桿向右移一點。</p>}
+              {!edit && !rest && left > 1 && <p className="mom-note">還有 {money(left)} 可以自由使用。</p>}
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -241,12 +303,19 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
   const [edit, setEdit] = useState(false)
   const [d, setD] = useState<MomPlan>(plan)
   const [msg, setMsg] = useState<string | null>(null)
-  const p = edit ? d : plan
+  const saved = plan.split ?? EMPTY_PLAN.split!
+  const [live, setLive] = useState<Split>(saved)
+  const splitDirty = !edit && (live.need !== saved.need || live.fun !== saved.fun || live.goal !== saved.goal)
+  const p = edit ? d : { ...plan, split: live }
   const f = flow(p, born)
   const set = (patch: Partial<MomPlan>) => setD((x) => ({ ...x, ...patch }))
   const name = p.name || EMPTY_PLAN.name
-  const sp = d.split ?? EMPTY_PLAN.split!
-  const trips = (p.jars?.fun ?? []).filter((i) => i.yearly)
+  const sp = (edit ? d.split : live) ?? EMPTY_PLAN.split!
+  const onSplit = (x: Split) => (edit ? set({ split: x }) : setLive(x))
+  const saveSplit = async () => {
+    setMsg('儲存中…')
+    try { await saveMomPlan(userId, { ...plan, split: live }); setMsg('已儲存'); onReload() } catch (e) { setMsg(`未能儲存：${(e as Error).message}`) }
+  }
   const helper = p.helper?.trim() || '家人'
 
   const save = async () => {
@@ -302,16 +371,24 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
             <label>物價上升 (每年 %)<Num value={d.infl} step={0.1} onChange={(n) => set({ infl: n })} /></label>
             <label>遺產現金預計收到<input type="month" value={d.estate_arrives ?? ''} onChange={(e) => set({ estate_arrives: e.target.value })} /></label>
             <label className="check"><span><input type="checkbox" checked={d.same_children !== false} onChange={(e) => set({ same_children: e.target.checked })} /> 子女全部是兩夫婦所生</span></label>
-            <label>生活錢 %<Num value={sp.need} onChange={(n) => set({ split: { ...sp, need: n } })} /></label>
-            <label>開心錢 %<Num value={sp.fun} onChange={(n) => set({ split: { ...sp, fun: n } })} /></label>
-            <label>心願錢 %<Num value={sp.goal} onChange={(n) => set({ split: { ...sp, goal: n } })} /></label>
           </div>
         </section>
       )}
 
       <div className="mom-grid">
-        <Section title="每月預算怎樣分" sub="三個錢罐，加上物業開支" wide>
-          <Jars f={f} />
+        <Section title="每年預算" sub="一年一次或幾次的開支，先預留" wide>
+          <YearBudget p={p} f={f} edit={edit} d={d} set={set} />
+        </Section>
+
+        <Section title="每月預算" sub="三個錢罐，移動滑桿調整大小" wide>
+          <MonthBudget p={p} f={f} edit={edit} d={d} set={set} sp={sp} onSplit={onSplit} />
+          {splitDirty && (
+            <div className="mom-dirty">
+              <span>錢罐比例已改變。</span>
+              <button type="button" className="mom-btn" onClick={saveSplit}>儲存比例</button>
+              <button type="button" className="mom-btn ghost" onClick={() => setLive(saved)}>還原</button>
+            </div>
+          )}
           <p className="mom-note">預算用今日的錢計算，每年一月可以跟物價調高約 {p.infl}%。</p>
         </Section>
 
@@ -325,19 +402,6 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
             <ul className="mom-lines"><li><span>從儲蓄拿出<small>按計劃慢慢用，到 {f.horizon} 歲用完</small></span><b>{money(f.draw)}<small>／月</small></b></li></ul>
           )}
           {!edit && f.bridge > 0 && <p className="mom-note">遺產現金 {ym(p.estate_arrives)} 到手之前，{helper}先墊支，最多約 {money(f.bridge)}，遺產到手後歸還。</p>}
-        </Section>
-
-        <Section title="物業固定開支" sub="先預留，不用擔心">
-          <h3>每月</h3>
-          {edit ? <LinesEdit lines={d.needs} onChange={(needs) => set({ needs })} hint="例如管理費" /> : <LinesView lines={p.needs} per="／月" />}
-          <h3>每年</h3>
-          {edit ? <LinesEdit lines={d.yearly} onChange={(yearly) => set({ yearly })} hint="例如地稅、保險" /> : <LinesView lines={p.yearly} per="／年" />}
-          {!edit && <p className="mom-note">合共每月約 {money(f.fixed)}，已經從預算中扣除。</p>}
-        </Section>
-
-        <Section title="三個錢罐，用在甚麼" sub="每個錢罐的項目和金額" wide>
-          <JarCards p={p} f={f} edit={edit} d={d} set={set} />
-          {!edit && trips.length > 0 && <p className="mom-note">旅行費用由開心錢每月預留，每年 {money(trips.reduce((s, t) => s + (t.yearly ?? 0), 0))}。出發時從儲起的旅行錢支付。</p>}
         </Section>
 
         <Section title="心願清單" sub="一次性的心願，從心願錢儲起">
