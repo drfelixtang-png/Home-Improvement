@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { EMPTY_PLAN, buyingPower, flow, money, monthsUntil, newKey, saveMomPlan } from './mom'
+import { EMPTY_PLAN, buyingPower, flow, goalMonthly, money, newKey, saveMomPlan } from './mom'
 import type { EstateItem, EstateKind, EstateRoute, EstateStatus, Goal, Line, MomPlan, Pot, PotKind } from './mom'
 import { MomChart } from './MomChart'
 
@@ -198,7 +198,7 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
   }
   const startEdit = () => { setD(plan); setEdit(true); setMsg(null) }
   const now = f.series[0]
-  const goalMonths = p.goals.reduce((s, g) => s + Math.max(0, g.cost - g.saved) / monthsUntil(g.by), 0)
+  const goalMonths = p.goals.reduce((s, g) => s + goalMonthly(g), 0)
 
   return (
     <main className="mom tc-text">
@@ -294,15 +294,18 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
                 const left = Math.max(0, g.cost - g.saved)
                 return (
                   <li key={g.key}>
-                    <div className="mom-goal-top"><span>{g.label}</span><b>{money(g.cost)}</b></div>
-                    <div className="mom-progress"><span style={{ width: `${pct}%` }} /></div>
-                    <small>{left > 0 ? `每月存 ${money(left / monthsUntil(g.by))}，${ym(g.by)}就夠` : '已經儲夠，可以出發！'}{g.note ? `，${g.note}` : ''}</small>
+                    <div className="mom-goal-top"><span>{g.label}{g.yearly && <em className="mom-chip received">每年</em>}</span><b>{money(g.cost)}</b></div>
+                    {!g.yearly && <div className="mom-progress"><span style={{ width: `${pct}%` }} /></div>}
+                    <small>{g.yearly ? `每月存 ${money(goalMonthly(g))}，每年都去` : left > 0 ? `每月存 ${money(goalMonthly(g))}，${ym(g.by)}就夠` : '已經儲夠，可以出發！'}</small>
+                    {g.note && <small className="mom-goal-note">{g.note}</small>}
                   </li>
                 )
               })}
             </ul>
           ) : <p className="mom-empty">每年大約有 {money(f.goal * 12)} 心願錢。想去旅行、回香港探親、學一樣新東西？寫下來吧。</p>}
-          {!edit && goalMonths > f.goal + 1 && <p className="mom-note">心願需要每月 {money(goalMonths)}，比心願錢多，可以把目標月份推遲一點。</p>}
+          {!edit && p.goals.length > 0 && (goalMonths > f.goal + 1
+            ? <p className="mom-note">心願需要每月 {money(goalMonths)}，比心願錢 {money(f.goal)} 多。可以在設定中把心願錢的百分比調高一點。</p>
+            : <p className="mom-note">心願每月需要 {money(goalMonths)}，心願錢 {money(f.goal)} 足夠，還有 {money(f.goal - goalMonths)} 可以留給其他心願。</p>)}
         </Section>
 
         <Section title="儲蓄" sub="慢慢用，不用全部放在銀行">
@@ -368,6 +371,7 @@ function GoalsEdit({ goals, onChange }: { goals: Goal[]; onChange: (g: Goal[]) =
           <label>費用<Num value={g.cost} onChange={(n) => set(i, { cost: n })} /></label>
           <label>已儲<Num value={g.saved} onChange={(n) => set(i, { saved: n })} /></label>
           <label>目標月份<input type="month" value={g.by} onChange={(e) => set(i, { by: e.target.value })} /></label>
+          <label className="check"><span><input type="checkbox" checked={!!g.yearly} onChange={(e) => set(i, { yearly: e.target.checked })} /> 每年</span></label>
           <button type="button" className="mom-x" aria-label={`刪除 ${g.label}`} onClick={() => onChange(goals.filter((_, j) => j !== i))}>×</button>
         </div>
       ))}

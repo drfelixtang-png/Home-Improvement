@@ -5,7 +5,11 @@ import { supabase } from '../../src/lib/supabase'
 export interface Line { key: string; label: string; amount: number; note?: string }
 export type PotKind = 'cash' | 'gic' | 'invest'
 export interface Pot { key: string; label: string; kind: PotKind; amount: number; rate?: number; matures?: string; note?: string }
-export interface Goal { key: string; label: string; cost: number; saved: number; by: string; note?: string }
+export interface Goal { key: string; label: string; cost: number; saved: number; by: string; note?: string; yearly?: boolean }
+
+/** What a wish needs each month: a yearly trip is its cost spread over 12 months; a one-off is the rest spread to its date. */
+export const goalMonthly = (g: Goal, today: Date = new Date()) =>
+  g.yearly ? (g.cost || 0) / 12 : Math.max(0, (g.cost || 0) - (g.saved || 0)) / monthsUntil(g.by, today)
 export type EstateStatus = 'pending' | 'received' | 'unknown'
 // joint: held in joint tenancy, passes straight to her outside the estate.
 // estate: goes through the estate and is split by BC law (no will).

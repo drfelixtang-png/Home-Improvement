@@ -745,3 +745,7 @@ ul.plain { margin: 0; padding-left: 18px; } ul.plain li { margin: 4px 0; }
 .mom-switch { display: inline-flex; border: 1px solid var(--m-line); border-radius: 8px; overflow: hidden; }
 .mom-switch button { font: inherit; font-size: 0.88rem; padding: 4px 12px; background: #fff; color: var(--m-soft); border: 0; cursor: pointer; }
 .mom-switch button.on { background: var(--m-gold); color: #fff; }
+.mom-goal-top .mom-chip { margin-left: 8px; }
+.mom-goals .mom-goal-note { display: block; font-size: 0.82rem; }
+.mom-edit-row .check { justify-content: flex-end; }
+.mom-edit-row .check input { width: auto; margin-right: 4px; }
