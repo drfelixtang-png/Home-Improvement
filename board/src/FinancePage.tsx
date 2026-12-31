@@ -10,6 +10,7 @@ import {
 import { FinOverview } from './FinOverview'
 import { YieldCheck } from './FinYield'
 import { FinPlan } from './FinPlan'
+import { FinCheck } from './FinCheck'
 import { FinLottery } from './FinLottery'
 import { spendingMonthly } from './finPlan'
 import { FinStatements } from './FinStatements'
@@ -33,6 +34,7 @@ const FIN_TABS = [
   { key: 'property', label: 'Property', zh: '物業' },
   { key: 'history', label: 'History', zh: '歷史' },
   { key: 'plan', label: 'Retirement', zh: '退休' },
+  { key: 'check', label: 'Retire check (preview)', zh: '退休檢查' },
   { key: 'statements', label: 'Statements', zh: '月結單' },
   { key: 'lottery', label: 'Lottery', zh: '彩票' },
 ]
@@ -884,6 +886,7 @@ export function FinancePage({ f, fx, userId, onReload, lang, tab: rawTab }: { f:
       {tab === 'statements' && <FinStatements f={f} userId={userId} onDone={onReload} />}
       {tab === 'lottery' && <FinLottery show={show} />}
       {tab === 'plan' && <FinPlan f={f} fx={fx} show={show} userId={userId} onDone={onReload} />}
+      {tab === 'check' && <FinCheck f={f} fx={fx} show={show} userId={userId} onDone={onReload} />}
 
       {tab === 'history' && (
       <div className="detail-grid">
