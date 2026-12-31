@@ -5,7 +5,7 @@ import { loadHousehold } from './home'
 import { vanDate } from './me'
 import type { Finance, Fx } from './finance'
 import type { Person } from './finPlan'
-import { DEFAULT_PENSION, DEFAULT_TAX, DEFAULT_UNTIL, checkSettings, milestones, retireCheck, saveCheck, spendVsPlan } from './finCheck'
+import { DEFAULT_PENSION, DEFAULT_RM, DEFAULT_TAX, DEFAULT_UNTIL, checkSettings, homeNet, milestones, retireCheck, saveCheck, spendVsPlan } from './finCheck'
 import type { CheckSettings, PensionInput } from './finCheck'
 
 const money = (v: number) => `${v < 0 ? '−' : ''}CA$${Math.abs(Math.round(v)).toLocaleString('en-CA')}`
@@ -70,6 +70,7 @@ export function FinCheck({ f, fx, show, userId, onDone }: { f: Finance; fx: Fx; 
   const c = useMemo(() => retireCheck(f, fx, people, today, draft), [f, fx, people, today, draft])
   const sv = useMemo(() => spendVsPlan(f, fx, today, c.plan.monthly), [f, fx, today, c.plan.monthly])
   const dates = useMemo(() => milestones(c.pens, today), [c.pens, today])
+  const hn = useMemo(() => homeNet(c, draft), [c, draft])
   const M = (v: number) => (show ? money(v) : '••••')
   const num = (v: string) => (v === '' ? undefined : Number(v.replace(/[^0-9.]/g, '')))
   const setPension = (key: string, patch: Partial<PensionInput>) => {
@@ -127,6 +128,26 @@ export function FinCheck({ f, fx, show, userId, onDone }: { f: Finance; fx: Fx; 
       </section>
 
       <section className="sub-panel span-2">
+        <h3>Home as a safety net 以自住物業作後備 <span className="sub inline">a reverse mortgage, kept out of the main test</span></h3>
+        {hn.home <= 0 ? <p className="empty">Mark your home as the primary home on the Property tab to see this.</p> : (<>
+          <div className="stats wide fin-stats">
+            <div className="stat"><b className={hn.pass ? 'up' : 'crit'}>{hn.pass ? 'PASS' : 'NOT YET'}</b><span>With the home as a backup ({hn.pass ? `${M(hn.surplus)} above` : `${M(-hn.surplus)} short of`} your number)</span></div>
+            <div className="stat"><b>{M(hn.home)}</b><span>Home value, no mortgage counted</span></div>
+            <div className="stat"><b>{M(hn.loan)}</b><span>Borrowed at age {hn.age}: {Math.round(hn.share * 100)}% of the home</span></div>
+            <div className="stat"><b>{Number.isFinite(hn.aloneYears) ? `${Math.floor(hn.aloneYears)} years` : 'For good'}</b><span>Money alone lasts with the loan added (now {alone})</span></div>
+          </div>
+          <p className="sub">
+            A reverse mortgage lets homeowners aged 55 or older borrow against the home with no monthly payments; the loan is repaid when the home is sold or both of you have moved out.
+            At {hn.age}, lenders usually offer about {hn.guide} of the home&apos;s value.
+            At {(hn.rate * 100).toFixed(1)}% a year the debt grows to about {M(hn.debtEnd)} by age {hn.until} (in today&apos;s dollars), leaving about {M(hn.leftEnd)} of the home for your family.
+            {hn.tooYoung ? ' The start age is below 55, the minimum age in Canada: change it in the settings below.' : ''}
+            {hn.wait > 0 ? ` It starts in ${hn.wait} years, so it is counted today at ${M(hn.pv)}.` : ''}
+          </p>
+          <p className="sub">Costs to weigh: higher interest than an ordinary mortgage, set-up and legal fees, and a smaller inheritance. Best kept as a backup for a bad market or a long life, not part of the main plan. An educational estimate: ask a lender and an independent adviser for real figures.</p>
+        </>)}
+      </section>
+
+      <section className="sub-panel span-2">
         <h3>Spending against the plan 支出對比計劃 <span className="sub inline">last 12 months, mortgage and rent left out</span></h3>
         <div className="stats wide fin-stats">
           <div className="stat"><b>{M(sv.planMonthly)}</b><span>Plan a month</span></div>
@@ -156,6 +177,9 @@ export function FinCheck({ f, fx, show, userId, onDone }: { f: Finance; fx: Fx; 
         <form className="hi-edit" onSubmit={save}>
           <label>Average tax rate in retirement (%)<input inputMode="decimal" value={draft.tax ?? DEFAULT_TAX} onChange={(e) => setDraft({ ...draft, tax: num(e.target.value) })} /></label>
           <label>Plan until the younger of you is<input inputMode="numeric" value={draft.until ?? DEFAULT_UNTIL} onChange={(e) => setDraft({ ...draft, until: num(e.target.value) })} /></label>
+          <label>Reverse mortgage from age (younger of you)<input inputMode="numeric" value={draft.rm_age ?? DEFAULT_RM.age} onChange={(e) => setDraft({ ...draft, rm_age: num(e.target.value) })} /></label>
+          <label>Share of the home borrowed (%)<input inputMode="decimal" value={draft.rm_share ?? DEFAULT_RM.share} onChange={(e) => setDraft({ ...draft, rm_share: num(e.target.value) })} /></label>
+          <label>Reverse mortgage interest a year (%)<input inputMode="decimal" value={draft.rm_rate ?? DEFAULT_RM.rate} onChange={(e) => setDraft({ ...draft, rm_rate: num(e.target.value) })} /></label>
           {c.pens.map((x) => (
             <fieldset key={x.key} className="fin-scen">
               <legend>{x.name}, now {x.age}</legend>

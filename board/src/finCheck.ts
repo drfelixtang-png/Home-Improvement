@@ -12,7 +12,11 @@ export interface CheckSettings {
   tax?: number                              // average tax rate in retirement, %
   until?: number                            // plan until the younger of you reaches this age
   pensions?: Record<string, PensionInput>   // by household person key, yearly amounts in today's dollars
+  rm_age?: number                           // home as a safety net: age of the younger of you when a reverse mortgage starts
+  rm_share?: number                         // share of the home's value borrowed, %
+  rm_rate?: number                          // reverse mortgage interest rate a year, %
 }
+export const DEFAULT_RM = { age: 65, share: 20, rate: 7 }
 // Rough starting values for a couple who spent many working years in Hong Kong: CPP below the average,
 // and OAS reduced for fewer than 40 years in Canada after age 18. Change them once Service Canada statements are in.
 export const DEFAULT_PENSION: PensionInput = { cpp: 8000, cppAge: 65, oas: 6000, oasAge: 65 }
@@ -80,6 +84,34 @@ export function retireCheck(f: Finance, fx: Fx, people: Person[], today: string,
     aloneYears,
     spendingSource: saved.monthly !== undefined ? 'your saved retirement plan' : 'the last 5 years average, mortgage and rent left out',
     incomeSource: saved.income !== undefined ? 'your saved retirement plan' : 'the last 5 years average of rent, Airbnb and pensions',
+  }
+}
+
+// Home as a safety net: a reverse mortgage on the home you live in (from age 55 in Canada), kept out of the main test.
+// The amount is borrowed once at the chosen age; the debt grows with interest and is repaid when the home is sold.
+// Today's dollars: the home keeps pace with inflation, so the debt grows at the interest rate after inflation.
+export function homeNet(c: ReturnType<typeof retireCheck>, cs: CheckSettings) {
+  const home = c.plan.pot.home
+  const age = cs.rm_age ?? DEFAULT_RM.age
+  const share = (cs.rm_share ?? DEFAULT_RM.share) / 100
+  const rate = (cs.rm_rate ?? DEFAULT_RM.rate) / 100
+  const infl = (c.mid?.infl ?? 2.5) / 100
+  const wait = Math.max(0, age - c.plan.startAge)                    // years until it starts
+  const loan = home * share                                         // borrowed, today's dollars
+  const pv = loan / Math.pow(1 + c.r, wait)                          // its worth today, so it can be added to the money
+  const have = c.have + pv
+  const surplus = have - c.required
+  const k = c.needYear > 0 ? (have * c.r) / (c.needYear * (1 + c.r)) : Infinity
+  const aloneYears = c.needYear <= 0 || k >= 1 ? Infinity : Math.abs(c.r) < 1e-9 ? have / c.needYear : -Math.log(1 - k) / Math.log(1 + c.r)
+  const realDebt = (1 + rate) / (1 + infl) - 1
+  const debtAt = (a: number) => (a < age ? 0 : loan * Math.pow(1 + realDebt, a - age))
+  const until = c.until
+  const debtEnd = debtAt(until)
+  return {
+    home, age, share, rate, wait, loan, pv, have, surplus, pass: surplus >= 0, aloneYears, tooYoung: age < 55,
+    debtEnd, leftEnd: Math.max(0, home - debtEnd), until,
+    // Lenders lend more at older ages; a rough guide to the share available.
+    guide: age < 60 ? '20 to 30%' : age < 70 ? '25 to 45%' : '35 to 55%',
   }
 }
 
