@@ -25,6 +25,23 @@ export interface JarItem { key: string; label: string; amount?: number; yearly?:
 export type JarKey = 'need' | 'fun' | 'goal'
 export const itemMonthly = (i: JarItem) => (i.yearly ? i.yearly / 12 : i.amount || 0)
 
+// ---- her own estate plan, gifts to grandchildren, and the "just in case" file
+// How an asset would pass when she dies: through her will (BC probate fee applies), to a named
+// beneficiary (TFSA, RRIF, insurance, segregated fund), or to a joint owner (right of survivorship).
+export type PassRoute = 'will' | 'beneficiary' | 'joint'
+export type AssetKind = 'home' | 'rental' | 'cash' | 'registered'
+export interface MyAsset { key: string; label: string; value: number; kind: AssetKind; route: PassRoute; note?: string }
+export type DocStatus = 'todo' | 'doing' | 'done'
+export interface Grandchild {
+  key: string; name: string
+  born?: number               // birth year
+  where: 'ca' | 'abroad'      // lives in Canada (RESP, TFSA) or abroad (cash gifts)
+  gift: number                // planned gift a year, today's dollars
+  until?: number              // last year of the yearly gift (blank: as long as the plan runs)
+  resp_in?: number            // RESP money put in so far
+}
+export interface InfoItem { key: string; what: string; where: string; contact?: string }
+
 export interface MomPlan {
   name?: string               // how the page greets her, for example 媽媽
   helper?: string             // who to call about money, for example a son's name
@@ -44,6 +61,47 @@ export interface MomPlan {
   leave?: number              // cash left at the horizon, today's dollars (0: spend it all; property goes to the children)
   split?: { need: number; fun: number; goal: number }   // how the free budget is shared, percent
   jars?: Partial<Record<JarKey, JarItem[]>>               // what each jar pays for
+  reserve?: number            // care reserve never spent (today's dollars), kept on top of `leave`
+  mine?: MyAsset[]            // what she owns now and how each would pass on
+  docs?: Partial<Record<string, DocStatus>>               // will, power of attorney and so on
+  kids?: Grandchild[]         // grandchildren and gifts while living
+  info?: InfoItem[]           // where things are kept: no account numbers or passwords
+}
+
+/** BC probate fee: nothing on the first $25,000, $6 per $1,000 (or part) to $50,000, then $14 per $1,000 (or part). */
+export function probateFee(v: number): number {
+  if (v <= 25000) return 0
+  const mid = Math.ceil((Math.min(v, 50000) - 25000) / 1000) * 6
+  const top = v > 50000 ? Math.ceil((v - 50000) / 1000) * 14 : 0
+  return mid + top
+}
+
+export const DOCS: { k: string; label: string; why: string }[] = [
+  { k: 'will', label: '遺囑', why: '決定誰得到甚麼，例如留給孫女；指定遺囑執行人。手續快得多，律師費也少得多。' },
+  { k: 'epa', label: '持久授權書 (Enduring Power of Attorney)', why: '萬一身體不適，指定信任的人代為處理銀行和物業。要趁身體好、頭腦清楚時辦理。' },
+  { k: 'rep', label: '代表協議 (Representation Agreement)', why: '萬一不能自己決定，指定信任的人代為作醫療和護理決定。' },
+  { k: 'benef', label: 'TFSA、RRIF 和保險都寫上受益人', why: '有受益人的戶口直接給受益人，不經遺產認證，不用付認證費。' },
+  { k: 'tfsa', label: '用足 TFSA 額度', why: '利息免稅，可指定繼承人或受益人。從未供款的話，額度超過 $100,000。' },
+  { k: 'list', label: '「萬一」資料清單，告訴家人放在哪裏', why: '爸爸的事讓我們知道，找文件很辛苦。見下面清單。' },
+]
+
+/** Her assets with a first guess, from the estate items and savings, when none are saved yet. */
+export function defaultMine(p: MomPlan, estateCash: number): MyAsset[] {
+  const out: MyAsset[] = p.estate.filter((e) => e.kind !== 'cash' && (e.route ?? 'estate') === 'joint').map((e, i) => ({
+    key: `p_${e.key}`, label: e.label, value: e.value ?? 0, kind: i === 0 ? 'home' : 'rental', route: 'will',
+  }))
+  if (estateCash > 0) out.push({ key: 'gic', label: '爸爸遺產給媽媽的現金 (GIC)', value: Math.round(estateCash), kind: 'cash', route: 'will' })
+  const own = p.savings.reduce((s, x) => s + (Number(x.amount) || 0), 0)
+  out.push({ key: 'own', label: '媽媽自己的戶口', value: own, kind: 'cash', route: 'will' })
+  return out
+}
+
+/** RESP government grant (CESG): 20% of the first $2,500 a year, at most $7,200 for each child, until the year they turn 17. */
+export function respGrant(k: Grandchild, year: number) {
+  const age = k.born ? year - k.born : null
+  const had = Math.min(7200, (k.resp_in ?? 0) * 0.2)
+  const open = k.where === 'ca' && age !== null && age <= 17
+  return { age, had, left: 7200 - had, open, yearMax: open ? Math.min(500, 7200 - had) : 0 }
 }
 
 export const EMPTY_PLAN: MomPlan = {
@@ -99,6 +157,7 @@ export interface Flow {
   propertyToHer: number      // property she owns, kept for the children
   bridge: number             // most cash short before the estate arrives (family covers it), 0 if none
   horizon: number
+  gifts: number              // gifts to grandchildren this year
   age: number | null
   series: YearPoint[]
   filled: boolean
@@ -119,7 +178,8 @@ export function flow(p: MomPlan, born?: string, today: Date = new Date()): Flow 
   const savings = sum(p.savings)
   const age = ageOn(born, today)
   const horizon = p.horizon || 120
-  const leave = p.leave ?? 0
+  const leave = (p.leave ?? 0) + (p.reserve ?? 0)
+  const giftIn = (y: number) => (p.kids ?? []).reduce((t, k) => t + (!k.until || y <= k.until ? Number(k.gift) || 0 : 0), 0)
 
   // Estate: joint items are hers in full; estate items are pooled and split by BC law.
   const val = (e: EstateItem) => e.value ?? 0
@@ -143,7 +203,7 @@ export function flow(p: MomPlan, born?: string, today: Date = new Date()): Flow 
       if (y <= arrives) short = Math.max(short, -b)   // cash short while waiting for the estate
       if (y === arrives) b += estateCash
       pts.push({ age: a, year: y, cash: b, property: propertyToHer, total: b + propertyToHer })
-      b = b * (1 + r) + (monthIn - spend) * 12
+      b = b * (1 + r) + (monthIn - spend) * 12 - giftIn(y)
     }
     return { pts, end: b, short }
   }
@@ -165,7 +225,7 @@ export function flow(p: MomPlan, born?: string, today: Date = new Date()): Flow 
     monthIn, fixed, budget, draw: budget - monthIn, free,
     need: (free * sp.need) / tot, fun: (free * sp.fun) / tot, goal: (free * sp.goal) / tot,
     cautious, savings, estateTotal, estateToHer, estateCash, propertyToHer, bridge,
-    horizon, age, series,
+    horizon, gifts: giftIn(today.getFullYear()), age, series,
     filled: monthIn > 0 || savings > 0 || estateCash > 0,
   }
 }
