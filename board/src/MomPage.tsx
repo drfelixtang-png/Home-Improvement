@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { EMPTY_PLAN, buyingPower, flow, goalMonthly, itemMonthly, money, newKey, saveMomPlan } from './mom'
 import type { EstateItem, EstateKind, EstateRoute, EstateStatus, Goal, JarItem, JarKey, Line, MomPlan, Pot, PotKind } from './mom'
 import { MomChart } from './MomChart'
+import { MomLegacy } from './MomLegacy'
 
 // A gentle budget page for a parent. It works backwards: the most she can spend each month so her
 // cash runs down to nothing at the end of the plan, while the property is kept for the children.
@@ -458,6 +459,8 @@ export function MomPage({ plan, born, userId, onReload }: { plan: MomPlan; born?
             </div>
           )}
         </Section>
+
+        <MomLegacy p={p} d={d} f={f} edit={edit} set={set} born={born} helper={helper} />
 
         <Section title="理財小課堂" sub="每次讀一課就夠" wide>
           <div className="mom-lessons">
